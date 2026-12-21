@@ -14,6 +14,7 @@ interface MessageBubbleProps {
   showAvatarSlot?: boolean;
   avatarSlot?: ReactNode;
   read?: boolean;
+  delivered?: boolean;
   onOpenMedia?: () => void;
   onMediaMissing?: () => void;
 }
@@ -25,6 +26,7 @@ export function MessageBubble({
   showAvatarSlot = false,
   avatarSlot,
   read = false,
+  delivered = false,
   onOpenMedia,
   onMediaMissing,
 }: MessageBubbleProps) {
@@ -89,6 +91,8 @@ export function MessageBubble({
           {mine &&
             (read ? (
               <CheckCheckIcon size={15} className="tick read" />
+            ) : delivered ? (
+              <CheckCheckIcon size={15} className="tick delivered" />
             ) : (
               <CheckIcon size={14} className="tick" />
             ))}

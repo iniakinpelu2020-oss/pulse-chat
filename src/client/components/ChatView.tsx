@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase';
 import {
   errorText,
   listMessages,
+  markDelivered,
   markRead,
   messageFromRow,
   sendMessage,
@@ -18,6 +19,7 @@ import { AiPanel, type AiSeed } from './AiPanel';
 import { Avatar } from './Avatar';
 import { ArrowDownIcon, ArrowLeftIcon, PaperclipIcon, SendIcon, SparklesIcon, XIcon } from './Icons';
 import { Lightbox } from './Lightbox';
+import { MediaEditor } from './MediaEditor';
 import { MessageBubble, TypingBubble } from './MessageBubble';
 
 interface ChatViewProps {
@@ -25,6 +27,8 @@ interface ChatViewProps {
   conversationId: string;
   other: Profile;
   initialOtherLastRead: number;
+  initialOtherLastDelivered?: number;
+  otherOnline?: boolean;
   panelSeed: ActiveChatSeed | null;
   onPanelSeedUsed: () => void;
   onBack: () => void;
@@ -93,6 +97,8 @@ export function ChatView({
   conversationId,
   other,
   initialOtherLastRead,
+  initialOtherLastDelivered,
+  otherOnline,
   panelSeed,
   onPanelSeedUsed,
   onBack,
@@ -103,6 +109,7 @@ export function ChatView({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [otherLastReadAt, setOtherLastReadAt] = useState(initialOtherLastRead);
+  const [otherLastDeliveredAt, setOtherLastDeliveredAt] = useState(initialOtherLastDelivered ?? 0);
   const [otherTyping, setOtherTyping] = useState(false);
 
   const [text, setText] = useState('');
@@ -143,6 +150,7 @@ export function ChatView({
     setLoadError(null);
     setMessages([]);
     setOtherLastReadAt(initialOtherLastRead);
+    setOtherLastDeliveredAt(initialOtherLastDelivered ?? 0);
     setSmartReplies([]);
     setSmartDismissedFor(null);
     setOtherTyping(false);
@@ -155,6 +163,7 @@ export function ChatView({
         const list = await listMessages(conversationId);
         if (loadIdRef.current !== id) return;
         setMessages(await attachMedia(list));
+        await markDelivered(conversationId).catch(() => undefined);
         await markRead(conversationId).catch(() => undefined);
         onInboxRefresh();
       } catch (err) {
@@ -192,10 +201,13 @@ export function ChatView({
         setSmartDismissedFor(null);
         setSmartReplies([]);
         if (document.visibilityState === 'visible') {
+          void markDelivered(conversationId).catch(() => undefined);
           void markRead(conversationId)
             .then(() => onInboxRefresh())
             .catch(() => undefined);
         }
+      } else {
+        // mark delivered for my own? no
       }
     },
     [conversationId, myId, onInboxRefresh],
@@ -215,9 +227,10 @@ export function ChatView({
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'conversation_members', filter: `conversation_id=eq.${conversationId}` },
         (payload) => {
-          const row = payload.new as { user_id?: string; last_read_at?: string };
-          if (row.user_id && row.user_id !== myId && row.last_read_at) {
-            setOtherLastReadAt(Date.parse(row.last_read_at));
+          const row = payload.new as { user_id?: string; last_read_at?: string; last_delivered_at?: string };
+          if (row.user_id && row.user_id !== myId) {
+            if (row.last_read_at) setOtherLastReadAt(Date.parse(row.last_read_at));
+            if (row.last_delivered_at) setOtherLastDeliveredAt(Date.parse(row.last_delivered_at));
           }
         },
       )
@@ -428,10 +441,9 @@ export function ChatView({
   }
 
   // ---- Media upload ----
-  async function onPickFile(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file || uploading) return;
+  const [pendingEdit, setPendingEdit] = useState<File | null>(null);
+
+  async function uploadFile(file: File) {
     setMediaError(null);
     const isImage = (IMAGE_MIME as readonly string[]).includes(file.type);
     const isVideo = (VIDEO_MIME as readonly string[]).includes(file.type);
@@ -480,6 +492,18 @@ export function ChatView({
     }
   }
 
+  async function onPickFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || uploading) return;
+    const isImage = (IMAGE_MIME as readonly string[]).includes(file.type);
+    if (isImage) {
+      setPendingEdit(file);
+      return;
+    }
+    await uploadFile(file);
+  }
+
   // ---- Panel seed from App (e.g. from another view) ----
   useEffect(() => {
     if (panelSeed && panelSeed.conversationId === conversationId) {
@@ -515,7 +539,7 @@ export function ChatView({
         <div className="chat-head-meta">
           <strong>{other.displayName}</strong>
           <span className={otherTyping ? 'typing-text' : ''}>
-            {otherTyping ? 'typing…' : `@${other.username}`}
+            {otherTyping ? 'typing…' : otherOnline ? 'online' : `@${other.username}`}
           </span>
         </div>
         <motion.button
@@ -586,6 +610,7 @@ export function ChatView({
                     showAvatarSlot={showAvatar}
                     avatarSlot={showAvatar ? <Avatar user={other} size="xs" /> : null}
                     read={read}
+                    delivered={mine && !message.id.startsWith('temp-') && message.createdAt <= otherLastDeliveredAt}
                     onOpenMedia={() => setLightboxId(message.id)}
                     onMediaMissing={() => undefined}
                   />
@@ -749,6 +774,20 @@ export function ChatView({
         onClose={() => setAiOpen(false)}
         onSendToChat={handleAiSend}
       />
+
+      <AnimatePresence>
+        {pendingEdit && (
+          <MediaEditor
+            key="media-editor"
+            file={pendingEdit}
+            onCancel={() => setPendingEdit(null)}
+            onDone={(edited) => {
+              setPendingEdit(null);
+              void uploadFile(edited);
+            }}
+          />
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {lightboxMessage && lightboxMessage.mediaUrl && (

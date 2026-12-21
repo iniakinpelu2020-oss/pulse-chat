@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import type { AiMessage, InboxItem, Message, Profile } from './types';
+import type { AiMessage, GroupItem, InboxItem, Message, Profile, StatusItem } from './types';
 import type { MessageKind } from '../../shared';
 
 interface ProfileRow {
@@ -35,6 +35,7 @@ interface InboxRow {
   unread_count: number;
   my_last_read_at: string;
   other_last_read_at: string;
+  other_last_delivered_at: string;
 }
 
 const PROFILE_COLUMNS = 'id, username, display_name, avatar_path';
@@ -177,6 +178,7 @@ export async function getInbox(): Promise<InboxItem[]> {
     unreadCount: Number(row.unread_count ?? 0),
     myLastReadAt: Date.parse(row.my_last_read_at),
     otherLastReadAt: Date.parse(row.other_last_read_at),
+    otherLastDeliveredAt: Date.parse(row.other_last_delivered_at),
   }));
 }
 
@@ -188,6 +190,77 @@ export async function openDirectChat(otherUserId: string): Promise<string> {
 
 export async function markRead(conversationId: string): Promise<void> {
   const { error } = await supabase.rpc('mark_read', { conv: conversationId });
+  if (error) throw error;
+}
+
+export async function markDelivered(conversationId: string): Promise<void> {
+  const { error } = await supabase.rpc('mark_delivered', { conv: conversationId });
+  if (error) throw error;
+}
+
+// ---------- Groups / channels ----------
+
+interface GroupRow {
+  conversation_id: string;
+  kind: 'group' | 'channel';
+  title: string;
+  avatar_path: string | null;
+  updated_at: string;
+  last_message: { id: string; kind: MessageKind; body: string; senderId: string; createdAt: string } | null;
+  unread_count: number;
+  my_last_read_at: string;
+  member_count: number;
+}
+
+function mapGroup(row: GroupRow): GroupItem {
+  return {
+    conversationId: row.conversation_id,
+    kind: row.kind,
+    title: row.title,
+    avatarPath: row.avatar_path,
+    avatarUrl: avatarPublicUrl(row.avatar_path),
+    updatedAt: Date.parse(row.updated_at),
+    lastMessage: row.last_message
+      ? {
+          id: row.last_message.id,
+          kind: row.last_message.kind,
+          body: row.last_message.body ?? '',
+          senderId: row.last_message.senderId,
+          createdAt: Date.parse(row.last_message.createdAt),
+        }
+      : null,
+    unreadCount: Number(row.unread_count ?? 0),
+    myLastReadAt: Date.parse(row.my_last_read_at),
+    memberCount: Number(row.member_count ?? 0),
+  };
+}
+
+export async function listGroups(): Promise<GroupItem[]> {
+  const { data, error } = await supabase.rpc('get_conversations', { kind_filter: 'group' });
+  if (error) throw error;
+  return ((data ?? []) as GroupRow[]).map(mapGroup);
+}
+
+export async function listChannels(): Promise<GroupItem[]> {
+  const { data, error } = await supabase.rpc('get_conversations', { kind_filter: 'channel' });
+  if (error) throw error;
+  return ((data ?? []) as GroupRow[]).map(mapGroup);
+}
+
+export async function createGroup(title: string, memberIds: string[]): Promise<string> {
+  const { data, error } = await supabase.rpc('create_group', { title, member_ids: memberIds });
+  if (error) throw error;
+  return data as string;
+}
+
+export async function createChannel(title: string): Promise<string> {
+  const { data, error } = await supabase.rpc('create_channel', { title });
+  if (error) throw error;
+  return data as string;
+}
+
+export async function joinChannel(conversationId: string): Promise<void> {
+  const { error } = await supabase.rpc('join_channel', { conv: conversationId });
   if (error) throw error;
 }
 
@@ -318,4 +391,107 @@ export async function saveAiMessage(userId: string, role: 'user' | 'assistant', 
 export async function clearAiMessages(userId: string): Promise<void> {
   const { error } = await supabase.from('ai_messages').delete().eq('user_id', userId);
   if (error) throw error;
+}
+
+// ---------- Statuses ----------
+
+interface StatusRow {
+  id: string;
+  user_id: string;
+  kind: 'text' | 'image' | 'video';
+  body: string;
+  media_path: string | null;
+  media_type: string | null;
+  created_at: string;
+  expires_at: string;
+}
+
+export async function listStatuses(): Promise<StatusItem[]> {
+  const { data, error } = await supabase
+    .from('statuses')
+    .select('id, user_id, kind, body, media_path, media_type, created_at, expires_at')
+    .gt('expires_at', new Date().toISOString())
+    .order('created_at', { ascending: false })
+    .limit(200);
+  if (error) throw error;
+  const rows = (data ?? []) as StatusRow[];
+  return Promise.all(
+    rows.map(async (row) => {
+      let mediaUrl: string | null = null;
+      if (row.media_path) {
+        try {
+          const { data: signed } = await supabase.storage.from('status-media').createSignedUrl(row.media_path, 3600);
+          mediaUrl = signed?.signedUrl ?? null;
+        } catch {
+          mediaUrl = null;
+        }
+      }
+      return {
+        id: row.id,
+        userId: row.user_id,
+        kind: row.kind,
+        body: row.body ?? '',
+        mediaPath: row.media_path,
+        mediaUrl,
+        mediaType: row.media_type,
+        createdAt: Date.parse(row.created_at),
+        expiresAt: Date.parse(row.expires_at),
+      };
+    }),
+  );
+}
+
+export async function createStatus(input: {
+  userId?: string;
+  kind: 'text' | 'image' | 'video';
+  body: string;
+  mediaPath: string | null;
+  mediaType: string | null;
+}): Promise<StatusItem> {
+  const { data, error } = await supabase
+    .from('statuses')
+    .insert({
+      user_id: input.userId ?? (await supabase.auth.getUser()).data.user?.id,
+      kind: input.kind,
+      body: input.body,
+      media_path: input.mediaPath,
+      media_type: input.mediaType,
+    })
+    .select('id, user_id, kind, body, media_path, media_type, created_at, expires_at')
+    .single();
+  if (error) throw error;
+  const row = data as StatusRow;
+  let mediaUrl: string | null = null;
+  if (row.media_path) {
+    try {
+      const { data: signed } = await supabase.storage.from('status-media').createSignedUrl(row.media_path, 3600);
+      mediaUrl = signed?.signedUrl ?? null;
+    } catch {
+      mediaUrl = null;
+    }
+  }
+  return {
+    id: row.id,
+    userId: row.user_id,
+    kind: row.kind,
+    body: row.body ?? '',
+    mediaPath: row.media_path,
+    mediaUrl,
+    mediaType: row.media_type,
+    createdAt: Date.parse(row.created_at),
+    expiresAt: Date.parse(row.expires_at),
+  };
+}
+
+export async function deleteStatus(id: string): Promise<void> {
+  const { error } = await supabase.from('statuses').delete().eq('id', id);
+  if (error) throw error;
+}
+
+export async function uploadStatusMedia(userId: string, file: File): Promise<string> {
+  const ext = (file.type.split('/')[1] || 'bin').replace('jpeg', 'jpg');
+  const path = `${userId}/${crypto.randomUUID()}.${ext}`;
+  const { error } = await supabase.storage.from('status-media').upload(path, file, { contentType: file.type, upsert: false });
+  if (error) throw error;
+  return path;
 }

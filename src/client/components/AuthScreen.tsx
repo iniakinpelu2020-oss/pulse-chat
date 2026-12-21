@@ -108,7 +108,7 @@ export function AuthScreen() {
             transition={{ delay: 0.08 }}
           >
             <BrandMark size={38} />
-            <span>Pulse</span>
+            <span>Apex</span>
           </motion.div>
 
           <motion.h1

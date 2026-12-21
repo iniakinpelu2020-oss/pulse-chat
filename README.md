@@ -1,4 +1,4 @@
-# Pulse · real-time messaging with AI
+# Apex · real-time messaging with AI
 
 A mobile-friendly messaging app built with React, Supabase, and Cloudflare.
 

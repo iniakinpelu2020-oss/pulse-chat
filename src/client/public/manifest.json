@@ -1,0 +1,17 @@
+{
+  "name": "Apex Chat",
+  "short_name": "Apex",
+  "description": "Real-time messaging with AI.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#05060b",
+  "theme_color": "#05060b",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

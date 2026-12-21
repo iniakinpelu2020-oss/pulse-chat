@@ -2,12 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './lib/supabase';
-import { errorText, fetchMyProfile, getInbox, openDirectChat } from './lib/api';
-import type { ActiveChat, ActiveChatSeed, InboxItem, Profile } from './lib/types';
+import { errorText, fetchMyProfile, getInbox, listChannels, listGroups, openDirectChat } from './lib/api';
+import type { ActiveChat, ActiveChatSeed, GroupItem, InboxItem, Profile } from './lib/types';
 import { AiChatView } from './components/AiChatView';
 import { AiAvatar } from './components/Avatar';
 import { AuthScreen } from './components/AuthScreen';
 import { ChatView } from './components/ChatView';
+import { CommunitiesScreen } from './components/CommunitiesScreen';
+import { StatusScreen } from './components/StatusScreen';
 import { BrandMark, ChatIcon, SparklesIcon, UserIcon } from './components/Icons';
 import { Onboarding } from './components/Onboarding';
 import { ProfileModal } from './components/ProfileModal';
@@ -27,7 +29,7 @@ function Splash() {
         <motion.div animate={{ rotate: [0, 4, -4, 0] }} transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}>
           <BrandMark size={52} />
         </motion.div>
-        <span>Opening Pulse…</span>
+        <span>Opening Apex…</span>
       </motion.div>
     </div>
   );
@@ -76,12 +78,16 @@ export function App() {
   const [profileAttempt, setProfileAttempt] = useState(0);
 
   const [inbox, setInbox] = useState<InboxItem[]>([]);
+  const [groups, setGroups] = useState<GroupItem[]>([]);
+  const [channels, setChannels] = useState<GroupItem[]>([]);
   const [inboxLoading, setInboxLoading] = useState(false);
   const [inboxError, setInboxError] = useState<string | null>(null);
 
   const [active, setActive] = useState<ActiveChat | null>(null);
+  const [activeTab, setActiveTab] = useState<'chats' | 'status' | 'communities' | 'profile'>('chats');
   const [panelSeed, setPanelSeed] = useState<ActiveChatSeed | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [onlineIds, setOnlineIds] = useState<Set<string>>(new Set());
 
   const inboxTimer = useRef<number | null>(null);
   const inboxRequest = useRef(0);
@@ -145,6 +151,24 @@ export function App() {
     };
   }, [userId, profileAttempt]);
 
+  // ---- Presence ----
+  useEffect(() => {
+    if (!profile) return;
+    const channel = supabase.channel('apex-presence', { config: { presence: { key: profile.id } } });
+    channel.on('presence', { event: 'sync' }, () => {
+      const state = channel.presenceState();
+      setOnlineIds(new Set(Object.keys(state)));
+    });
+    channel.subscribe(async (status) => {
+      if (status === 'SUBSCRIBED') {
+        await channel.track({ online_at: new Date().toISOString() }).catch(() => undefined);
+      }
+    });
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [profile]);
+
   // ---- Inbox ----
   const refreshInbox = useCallback(async () => {
     if (!profile) return;
@@ -167,13 +191,35 @@ export function App() {
     inboxTimer.current = window.setTimeout(() => {
       inboxTimer.current = null;
       void refreshInbox();
+      void refreshGroups();
+      void refreshChannels();
     }, 220);
   }, [refreshInbox]);
+
+  const refreshGroups = useCallback(async () => {
+    if (!profile) return;
+    try {
+      setGroups(await listGroups());
+    } catch {
+      // ignore
+    }
+  }, [profile]);
+
+  const refreshChannels = useCallback(async () => {
+    if (!profile) return;
+    try {
+      setChannels(await listChannels());
+    } catch {
+      // ignore
+    }
+  }, [profile]);
 
   useEffect(() => {
     if (!profile) return;
     setInboxLoading(true);
     void refreshInbox();
+    void refreshGroups();
+    void refreshChannels();
 
     const channel = supabase
       .channel(`inbox:${profile.id}`)
@@ -200,6 +246,12 @@ export function App() {
 
   const openChat = useCallback((item: InboxItem) => {
     setActive({ kind: 'dm', conversationId: item.conversationId });
+    setActiveTab('chats');
+  }, []);
+
+  const openGroup = useCallback((item: GroupItem) => {
+    setActive({ kind: item.kind === 'channel' ? 'channel' : 'group', conversationId: item.conversationId, title: item.title });
+    setActiveTab('chats');
   }, []);
 
   const startChat = useCallback(
@@ -297,6 +349,8 @@ export function App() {
               conversationId={activeDm.conversationId}
               other={activeDm.other}
               initialOtherLastRead={activeDm.otherLastReadAt}
+              initialOtherLastDelivered={activeDm.otherLastDeliveredAt}
+              otherOnline={onlineIds.has(activeDm.other.id)}
               panelSeed={panelSeed}
               onPanelSeedUsed={() => setPanelSeed(null)}
               onBack={handleBack}
@@ -316,33 +370,71 @@ export function App() {
                 <span className="typing-dot" />
               </div>
             </motion.section>
+          ) : (active?.kind === 'group' || active?.kind === 'channel') ? (
+            <ChatView
+              key={active.conversationId}
+              me={profile}
+              conversationId={active.conversationId}
+              other={{
+                id: active.conversationId,
+                username: active.title,
+                displayName: active.title,
+                avatarPath: null,
+                avatarUrl: null,
+              }}
+              initialOtherLastRead={0}
+              panelSeed={panelSeed}
+              onPanelSeedUsed={() => setPanelSeed(null)}
+              onBack={handleBack}
+              onInboxRefresh={scheduleInboxRefresh}
+            />
           ) : aiActive ? (
             <AiChatView key="ai" me={profile} onBack={handleBack} />
+          ) : activeTab === 'status' ? (
+            <StatusScreen key="status" me={profile} />
+          ) : activeTab === 'communities' ? (
+            <CommunitiesScreen key="communities" me={profile} onOpenGroup={openGroup} />
           ) : (
             <EmptyChat key="empty" onOpenAi={() => setActive({ kind: 'ai' })} />
           )}
         </AnimatePresence>
       </main>
 
-      <nav className="glass bottom-nav" aria-label="Main navigation">
-        <button
-          type="button"
-          className={!aiActive && active?.kind !== 'dm' ? 'active' : ''}
-          onClick={() => setActive(null)}
-          aria-label="Chats"
-        >
-          <ChatIcon size={20} />
-          <span>Chats</span>
-        </button>
-        <button type="button" className={aiActive ? 'active' : ''} onClick={() => setActive({ kind: 'ai' })} aria-label="AI Assistant">
-          <AiAvatar size="sm" className="nav-ai-icon" />
-          <span>AI</span>
-        </button>
-        <button type="button" onClick={() => setProfileOpen(true)} aria-label="Profile">
-          <UserIcon size={20} />
-          <span>Profile</span>
-        </button>
-      </nav>
+      {!showChat && (
+        <nav className="glass bottom-nav" aria-label="Main navigation">
+          <button
+            type="button"
+            className={activeTab === 'chats' ? 'active' : ''}
+            onClick={() => { setActive(null); setActiveTab('chats'); }}
+            aria-label="Chats"
+          >
+            <ChatIcon size={20} />
+            <span>Chats</span>
+          </button>
+          <button
+            type="button"
+            className={activeTab === 'status' ? 'active' : ''}
+            onClick={() => { setActive(null); setActiveTab('status'); }}
+            aria-label="Status"
+          >
+            <SparklesIcon size={20} />
+            <span>Status</span>
+          </button>
+          <button
+            type="button"
+            className={activeTab === 'communities' ? 'active' : ''}
+            onClick={() => { setActive(null); setActiveTab('communities'); }}
+            aria-label="Communities"
+          >
+            <UserIcon size={20} />
+            <span>Communities</span>
+          </button>
+          <button type="button" onClick={() => setProfileOpen(true)} aria-label="Profile">
+            <UserIcon size={20} />
+            <span>Profile</span>
+          </button>
+        </nav>
+      )}
 
       <AnimatePresence>
         {profileOpen && (

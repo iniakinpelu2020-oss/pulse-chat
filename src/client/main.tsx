@@ -10,6 +10,12 @@ import { App } from './App';
 const rootElement = document.getElementById('root');
 if (!rootElement) throw new Error('Root element was not found.');
 
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+  });
+}
+
 createRoot(rootElement).render(
   <StrictMode>
     <App />

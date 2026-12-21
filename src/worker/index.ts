@@ -1,4 +1,4 @@
-// Pulse AI Worker · Cloudflare Workers AI, no external API key.
+// Apex AI Worker · Cloudflare Workers AI, no external API key.
 // Uses the Workers AI binding `env.AI` (see wrangler.toml: [ai] binding = "AI").
 
 export interface Env {
@@ -15,10 +15,10 @@ interface ChatMessage {
   content: string;
 }
 
-const MODEL = '@cf/meta/llama-3.1-8b-instruct';
+const MODEL = '@cf/meta/llama-3.1-8b-instruct-fast';
 
 const BASE_SYSTEM =
-  'You are Pulse AI, a concise and friendly assistant inside a messaging app. ' +
+  'You are Apex AI, a concise and friendly assistant inside a messaging app. ' +
   'Reply in the language of the user. Keep answers short and useful. Do not invent facts.';
 
 const SMART_REPLY_SYSTEM =

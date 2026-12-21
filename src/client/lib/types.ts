@@ -24,6 +24,20 @@ export interface InboxItem {
   unreadCount: number;
   myLastReadAt: number;
   otherLastReadAt: number;
+  otherLastDeliveredAt: number;
+}
+
+export interface GroupItem {
+  conversationId: string;
+  kind: 'group' | 'channel';
+  title: string;
+  avatarPath: string | null;
+  avatarUrl: string | null;
+  updatedAt: number;
+  lastMessage: LastMessage | null;
+  unreadCount: number;
+  myLastReadAt: number;
+  memberCount: number;
 }
 
 export interface Message {
@@ -49,7 +63,23 @@ export interface AiMessage {
   createdAt: number;
 }
 
-export type ActiveChat = { kind: 'dm'; conversationId: string } | { kind: 'ai' };
+export type ActiveChat =
+  | { kind: 'dm'; conversationId: string }
+  | { kind: 'group'; conversationId: string; title: string }
+  | { kind: 'channel'; conversationId: string; title: string }
+  | { kind: 'ai' };
+
+export interface StatusItem {
+  id: string;
+  userId: string;
+  kind: 'text' | 'image' | 'video';
+  body: string;
+  mediaPath: string | null;
+  mediaUrl: string | null;
+  mediaType: string | null;
+  createdAt: number;
+  expiresAt: number;
+}
 
 export interface ActiveChatSeed {
   conversationId: string;

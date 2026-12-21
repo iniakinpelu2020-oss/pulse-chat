@@ -147,7 +147,7 @@ export function AiPanel({ open, title, transcript, seed, onClose, onSendToChat }
             <div className="ai-panel-title">
               <AiAvatar size="sm" />
               <div>
-                <strong>Pulse AI</strong>
+                <strong>Apex AI</strong>
                 <span>{title}</span>
               </div>
             </div>
@@ -273,7 +273,7 @@ export function AiPanel({ open, title, transcript, seed, onClose, onSendToChat }
           <form className="ai-panel-form" onSubmit={submit}>
             <input
               type="text"
-              placeholder="Ask Pulse AI…"
+              placeholder="Ask Apex AI…"
               value={input}
               onChange={(event) => setInput(event.target.value)}
               maxLength={1000}

@@ -84,7 +84,7 @@ export function Onboarding({ user, onDone, onSignOut }: OnboardingProps) {
       >
         <div className="auth-brand onboarding-brand">
           <BrandMark size={32} />
-          <span>Pulse</span>
+          <span>Apex</span>
         </div>
         <h1>Set up your profile</h1>
         <p className="onboarding-sub">Pick a username. Friends will find you with it.</p>
@@ -158,7 +158,7 @@ export function Onboarding({ user, onDone, onSignOut }: OnboardingProps) {
             whileHover={{ scale: busy ? 1 : 1.015 }}
             whileTap={{ scale: busy ? 1 : 0.98 }}
           >
-            {busy ? 'Saving…' : 'Enter Pulse'}
+            {busy ? 'Saving…' : 'Enter Apex'}
           </motion.button>
         </form>
 

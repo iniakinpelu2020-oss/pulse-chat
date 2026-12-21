@@ -124,7 +124,7 @@ export function AiChatView({ me, onBack }: AiChatViewProps) {
         <AiAvatar size="md" />
         <div className="chat-head-meta">
           <strong>AI Assistant</strong>
-          <span className="typing-text">Powered by Cloudflare Workers AI</span>
+
         </div>
         {messages.length > 0 && (
           <button

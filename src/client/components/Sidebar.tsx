@@ -93,7 +93,7 @@ export function Sidebar({
         <div className="brand-row">
           <BrandMark size={34} />
           <div className="brand-text">
-          <strong>Pulse</strong>
+          <strong>Apex</strong>
             <span>{totalUnread > 0 ? `${totalUnread} unread` : 'All caught up'}</span>
           </div>
         </div>
