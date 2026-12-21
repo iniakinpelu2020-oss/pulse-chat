@@ -1,0 +1,13 @@
+name = "pulse-chat-ai"
+main = "src/worker/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[ai]
+binding = "AI"
+
+[vars]
+SUPABASE_URL = "https://wdohxkzgcylzuphkkgpv.supabase.co"
+SUPABASE_ANON_KEY = "sb_publishable_cAsMvTEKKE1jVKRNkup4hg_wSB2Y1jt"
+# Extra browser origins allowed to call this Worker. pages.dev origins are allowed automatically.
+ALLOWED_ORIGINS = "http://localhost:5173"
