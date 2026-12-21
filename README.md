@@ -2,6 +2,8 @@
 
 A mobile-friendly messaging app built with React, Supabase, and Cloudflare.
 
+- **Live app:** https://pulse-chat-bo5.pages.dev
+- **AI endpoint:** https://pulse-chat-ai.iniakinpelu2020.workers.dev
 - **Frontend:** React 19 + Vite + Motion, hosted on **Cloudflare Pages**
 - **Sign in, database, files, and realtime:** **Supabase** (Auth, Postgres with row-level security, Storage, Realtime)
 - **AI assistant:** **Cloudflare Workers AI** (`env.AI`, model `@cf/meta/llama-3.1-8b-instruct`), no external API key
@@ -32,8 +34,8 @@ scripts/build.mjs          Builds the site to dist/client and the Worker to dist
 ## One-time setup
 
 1. **Supabase:** open your project, then **SQL Editor → New query**. Paste the whole of `supabase/schema.sql` and click **Run**. This creates the tables, access rules, the `avatars` and `chat-media` buckets, and turns on realtime.
-2. **Supabase Auth:** open **Authentication → Sign In / Providers → Email** and turn off **Confirm email** so new users can sign in at once. Save.
-3. **Environment values:** the browser needs `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_AI_URL`. Only use the public anon or publishable key. Never put the `service_role` key in this repo or in the browser.
+2. **Supabase Auth:** open **Authentication → Sign In / Providers → Email** and turn off **Confirm email** so new users can sign in at once. Save. Then add `https://pulse-chat-bo5.pages.dev` under **Authentication → URL Configuration → Redirect URLs**.
+3. **Environment values:** the browser needs `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_AI_URL`. Only use the public anon or publishable key. Never put the `service_role` key in this repo or in the browser. The production values are set in `.env.production` and in the Pages project settings.
 
 ## Local development
 
@@ -44,7 +46,9 @@ npm run dev:worker     # AI Worker at http://localhost:8787
 npm run check          # typecheck + build
 ```
 
-## Deploy with wrangler
+## Deploy
+
+Every push to `main` rebuilds the site on Cloudflare Pages (build command `npm run build:client`, output `dist/client`).
 
 ```bash
 npx wrangler deploy                 # AI Worker (uses wrangler.toml)
@@ -54,7 +58,7 @@ npx wrangler pages deploy dist/client --project-name pulse-chat
 
 ## AI Worker API
 
-`POST https://pulse-chat-ai.<your-subdomain>.workers.dev/`
+`POST https://pulse-chat-ai.iniakinpelu2020.workers.dev/`
 
 Headers: `Authorization: Bearer <Supabase access token>`, `Content-Type: application/json`
 
